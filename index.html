@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pokédex - PokeAPI</title>
+  <meta name="description" content="Aplicación Pokédex simple usando PokeAPI." />
+
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#0b1220;
+      --accent:#7c3aed;
+      --muted:#94a3b8;
+      --glass: rgba(255,255,255,0.03);
+      --radius:14px;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,#071021 0%, #071428 60%);
+      color:#e6eef8;
+      font-size:16px;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding:24px;
+      display:flex;
+      flex-direction:column;
+      gap:16px;
+      align-items:center;
+    }
+
+    header{width:100%;max-width:1100px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow:0 6px 20px rgba(124,58,237,0.18)}
+    h1{margin:0;font-size:1.25rem}
+    p.lead{margin:0;color:var(--muted);font-size:0.95rem}
+
+    .controls{display:flex;gap:12px;align-items:center}
+    input[type=search]{
+      background:var(--glass);
+      border:1px solid rgba(255,255,255,0.04);
+      padding:10px 12px;border-radius:10px;outline:none;min-width:220px;color:inherit
+    }
+
+    main{width:100%;max-width:1100px}
+    .grid{
+      display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-top:18px
+    }
+
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.015));
+      border-radius:var(--radius);
+      padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;border:1px solid rgba(255,255,255,0.03);
+      transition:transform .12s ease, box-shadow .12s ease;cursor:default
+    }
+    .card:hover{transform:translateY(-6px);box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    .sprite{
+      width:110px;height:110px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));border-radius:12px;padding:6px
+    }
+    .sprite img{max-width:100%;max-height:100%;display:block}
+    .name{font-weight:600;text-transform:capitalize}
+    .id{font-size:0.85rem;color:var(--muted)}
+
+    .pagination{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:18px}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:10px;cursor:pointer}
+    .btn:disabled{opacity:.35;cursor:not-allowed}
+    .pageList{display:flex;gap:6px;flex-wrap:wrap}
+    .small{font-size:0.85rem;color:var(--muted)}
+
+    footer{width:100%;max-width:1100px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+
+    @media (max-width:480px){
+      .brand h1{font-size:1rem}
+      input[type=search]{min-width:120px}
+      body{padding:14px}
+    }
+
+    a:focus, button:focus, input:focus{outline:3px solid rgba(124,58,237,0.22);outline-offset:2px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">PK</div>
+      <div>
+        <h1>Pokédex - PokeAPI</h1>
+        <p class="lead">Listado de Pokémon — imágenes, búsqueda y paginación</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label for="search" class="small" style="display:none">Buscar Pokémon</label>
+      <input type="search" id="search" placeholder="Buscar por nombre..." aria-label="Buscar Pokémon por nombre">
+      <div class="small" id="status">Cargando...</div>
+    </div>
+  </header>
+
+  <main>
+    <section id="list" class="grid" aria-live="polite"></section>
+
+    <nav class="pagination" aria-label="Paginación">
+      <button class="btn" id="prevBtn">« Anterior</button>
+      <div class="pageList" id="pageList" role="group" aria-label="Lista de páginas"></div>
+      <button class="btn" id="nextBtn">Siguiente »</button>
+    </nav>
+  </main>
+
+  <footer>
+    <div class="small">Datos: <a href="https://pokeapi.co/" target="_blank" rel="noopener noreferrer">PokeAPI</a></div>
+    <div class="small">Página creada para actividad escolar</div>
+  </footer>
+
+  <script>
+    const API_ROOT = 'https://pokeapi.co/api/v2/pokemon';
+    const PAGE_LIMIT = 20;
+
+    let currentOffset = 0;
+    let totalCount = 0;
+    let currentList = [];
+
+    const listEl = document.getElementById('list');
+    const statusEl = document.getElementById('status');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const pageListEl = document.getElementById('pageList');
+    const searchInput = document.getElementById('search');
+
+    window.addEventListener('load', () => {
+      loadPage(0);
+    });
+
+    prevBtn.addEventListener('click', () => {
+      if (currentOffset - PAGE_LIMIT >= 0) loadPage(currentOffset - PAGE_LIMIT);
+    });
+    nextBtn.addEventListener('click', () => {
+      if (currentOffset + PAGE_LIMIT < totalCount) loadPage(currentOffset + PAGE_LIMIT);
+    });
+
+    searchInput.addEventListener('input', () => {
+      renderList(currentList, searchInput.value.trim().toLowerCase());
+    });
+
+    async function loadPage(offset){
+      currentOffset = offset;
+      statusEl.textContent = 'Cargando...';
+      setButtonsDisabled(true);
+      listEl.innerHTML = '';
+
+      try{
+        const url = `${API_ROOT}?offset=${offset}&limit=${PAGE_LIMIT}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Error al obtener lista');
+        const data = await res.json();
+        totalCount = data.count;
+
+        const detailsPromises = data.results.map(item => fetch(item.url).then(r => r.json()).catch(e => null));
+        const details = await Promise.all(detailsPromises);
+
+        currentList = details.map(d => {
+          if (!d) return null;
+          return {
+            id: d.id,
+            name: d.name,
+            sprite: (d.sprites && (d.sprites.other && d.sprites.other['official-artwork'] && d.sprites.other['official-artwork'].front_default)) || d.sprites.front_default || null,
+            url: d.sprites && d.sprites.other && d.sprites.other['official-artwork'] && d.sprites.other['official-artwork'].front_default || null
+          };
+        }).filter(Boolean);
+
+        renderList(currentList, searchInput.value.trim().toLowerCase());
+        renderPagination();
+        statusEl.textContent = `Mostrando ${offset+1}–${Math.min(offset+PAGE_LIMIT, totalCount)} de ${totalCount}`;
+      }catch(err){
+        console.error(err);
+        statusEl.textContent = 'Error al cargar datos. Reintente.';
+        listEl.innerHTML = '<p class="small">No se pudo cargar la lista. Compruebe su conexión.</p>';
+      }finally{
+        setButtonsDisabled(false);
+      }
+    }
+
+    function renderList(items, filter){
+      listEl.innerHTML = '';
+      const f = (filter || '').toLowerCase();
+      const filtered = items.filter(it => !f || it.name.toLowerCase().includes(f));
+
+      if (filtered.length === 0){
+        listEl.innerHTML = '<p class="small">No se encontraron Pokémon en esta página.</p>';
+        return;
+      }
+
+      for (const p of filtered){
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.setAttribute('role','article');
+
+        const spriteWrap = document.createElement('div');
+        spriteWrap.className = 'sprite';
+
+        const link = document.createElement('a');
+        link.href = p.sprite || '#';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = `Abrir imagen oficial de ${p.name} en nueva pestaña`;
+
+        const img = document.createElement('img');
+        img.alt = p.name;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = p.sprite || '';
+        img.addEventListener('error', () => {
+          img.src = '';
+          spriteWrap.textContent = 'Sin imagen';
+        });
+
+        link.appendChild(img);
+        spriteWrap.appendChild(link);
+
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = p.name;
+
+        const id = document.createElement('div');
+        id.className = 'id';
+        id.textContent = `#${String(p.id).padStart(3,'0')}`;
+
+        card.appendChild(spriteWrap);
+        card.appendChild(name);
+        card.appendChild(id);
+
+        listEl.appendChild(card);
+      }
+    }
+
+    function renderPagination(){
+      pageListEl.innerHTML = '';
+      const pages = Math.ceil(totalCount / PAGE_LIMIT);
+      const currentPage = Math.floor(currentOffset / PAGE_LIMIT) + 1;
+
+      const windowSize = 5;
+      let start = Math.max(1, currentPage - Math.floor(windowSize/2));
+      let end = Math.min(pages, start + windowSize - 1);
+      if (end - start < windowSize - 1) start = Math.max(1, end - windowSize + 1);
+
+      for (let p = start; p <= end; p++){
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = p;
+        btn.setAttribute('aria-label', `Ir a la página ${p}`);
+        if (p === currentPage) {
+          btn.disabled = true;
+          btn.style.fontWeight = '700';
+        }
+        btn.addEventListener('click', () => loadPage((p-1)*PAGE_LIMIT));
+        pageListEl.appendChild(btn);
+      }
+
+      prevBtn.disabled = currentOffset <= 0;
+      nextBtn.disabled = currentOffset + PAGE_LIMIT >= totalCount;
+    }
+
+    function setButtonsDisabled(value){
+      prevBtn.disabled = value || currentOffset <= 0;
+      nextBtn.disabled = value || (currentOffset + PAGE_LIMIT >= totalCount);
+      const pageButtons = pageListEl.querySelectorAll('button');
+      pageButtons.forEach(b => b.disabled = value || b.disabled);
+    }
+
+    window.addEventListener('error', (e) => {
+    });
+  </script>
+</body>
+</html>
